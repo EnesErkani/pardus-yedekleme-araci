@@ -110,4 +110,3 @@ case "$1" in
         echo "Kullanım: $0 [--yedekle | --listele]"
         ;;
 esac
-esac
