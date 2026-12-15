@@ -95,6 +95,32 @@ yedekleri_listele() {
         printf "%-40s %8s\n" "$(basename "$yedek")" "$(du -h "$yedek" | cut -f1)"
     done
 }
+# Verilen yedek dosyasının içindeki dosyaları listeler
+yedek_icerigi_goster() {
+    local yedek="$1"
+
+    if [ -z "$yedek" ]; then
+        echo "HATA: Yedek dosyası belirtilmedi." >&2
+        return 1
+    fi
+
+    # Yalnızca dosya adı verildiyse yedek dizinine göre tamamla
+    if [ ! -f "$yedek" ]; then
+        yedek="$HEDEF_DIZIN/$yedek"
+    fi
+
+    if [ ! -f "$yedek" ]; then
+        echo "HATA: Yedek bulunamadı: $yedek" >&2
+        log_yaz HATA "İçerik gösterilemedi, yedek yok: $yedek"
+        return 1
+    fi
+
+    if ! tar -tzf "$yedek" 2>> "$LOG_DOSYASI"; then
+        echo "HATA: Yedek okunamadı, dosya bozuk olabilir." >&2
+        log_yaz HATA "Yedek okunamadı: $yedek"
+        return 1
+    fi
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -106,7 +132,10 @@ case "$1" in
     --listele)
         yedekleri_listele
         ;;
+    --icerik)
+        yedek_icerigi_goster "$2"
+        ;;
     *)
-        echo "Kullanım: $0 [--yedekle | --listele]"
+        echo "Kullanım: $0 [--yedekle | --listele | --icerik <yedek_dosyası>]"
         ;;
 esac
