@@ -39,9 +39,56 @@ bagimliliklari_kontrol_et() {
         log_yaz HATA "Eksik bağımlılık: ${eksikler[*]}"
         exit 1
     fi
+# Ayar dosyasındaki dizinlerin sıkıştırılmış yedeğini alır
+yedek_al() {
+    local dizinler=()
+    local gecerli_dizinler=()
+    local dizin
+
+    # Ayardaki dizin listesini diziye çevir
+    read -ra dizinler <<< "$KAYNAK_DIZINLER"
+
+    for dizin in "${dizinler[@]}"; do
+        if [ -d "$dizin" ]; then
+            gecerli_dizinler+=("$dizin")
+        else
+            echo "UYARI: $dizin bulunamadı, atlanıyor." >&2
+            log_yaz UYARI "Dizin bulunamadı, atlandı: $dizin"
+        fi
+    done
+
+    if [ ${#gecerli_dizinler[@]} -eq 0 ]; then
+        echo "HATA: Yedeklenecek geçerli bir dizin yok." >&2
+        log_yaz HATA "Yedeklenecek geçerli dizin yok"
+        return 1
+    fi
+
+    local dosya_adi
+    dosya_adi="yedek_$(date '+%Y-%m-%d_%H-%M-%S').tar.gz"
+    local hedef="$HEDEF_DIZIN/$dosya_adi"
+
+    # tar'ın hata çıktısı log dosyasına eklenir
+    if tar -czf "$hedef" "${gecerli_dizinler[@]}" 2>> "$LOG_DOSYASI"; then
+        echo "Yedek alındı: $hedef"
+        log_yaz BILGI "Yedek alındı: $dosya_adi"
+    else
+        echo "HATA: Yedek alınamadı. Ayrıntılar için: $LOG_DOSYASI" >&2
+        log_yaz HATA "Yedek alınamadı: $dosya_adi"
+        return 1
+    fi
+}
 }
 
+
+# ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
-log_yaz BILGI "Betik başlatıldı"
-echo "Yedekleme aracı hazır."
+
+case "$1" in
+    --yedekle)
+        yedek_al
+        ;;
+    *)
+        echo "Kullanım: $0 --yedekle"
+        ;;
+esac
