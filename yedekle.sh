@@ -79,7 +79,22 @@ yedek_al() {
         return 1
     fi
 }
+# Hedef dizindeki yedekleri yeniden eskiye doğru listeler
+yedekleri_listele() {
+    local yedekler=()
+    local yedek
 
+    mapfile -t yedekler < <(ls -1t "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null)
+
+    if [ ${#yedekler[@]} -eq 0 ]; then
+        echo "Henüz alınmış bir yedek yok."
+        return 1
+    fi
+
+    for yedek in "${yedekler[@]}"; do
+        printf "%-40s %8s\n" "$(basename "$yedek")" "$(du -h "$yedek" | cut -f1)"
+    done
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -88,7 +103,11 @@ case "$1" in
     --yedekle)
         yedek_al
         ;;
-    *)
-        echo "Kullanım: $0 --yedekle"
+    --listele)
+        yedekleri_listele
         ;;
+    *)
+        echo "Kullanım: $0 [--yedekle | --listele]"
+        ;;
+esac
 esac
