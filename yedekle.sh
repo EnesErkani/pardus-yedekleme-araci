@@ -39,6 +39,8 @@ bagimliliklari_kontrol_et() {
         log_yaz HATA "Eksik bağımlılık: ${eksikler[*]}"
         exit 1
     fi
+}
+
 # Ayar dosyasındaki dizinlerin sıkıştırılmış yedeğini alır
 yedek_al() {
     local dizinler=()
@@ -77,8 +79,6 @@ yedek_al() {
         return 1
     fi
 }
-}
-
 
 # ---- Ana akış ----
 ayarlari_yukle
