@@ -288,11 +288,114 @@ Seçenekler:
   --rapor                       Rapor üretir ve dosyaya kaydeder
   --cron-ekle                   Otomatik yedeklemeyi crontab'a ekler
   --cron-kaldir                 Otomatik yedeklemeyi crontab'dan kaldırır
+  --gui                         Grafik arayüzü (Zenity) açar
   -h, --yardim                  Bu yardım mesajını gösterir
 
 Ayar dosyası: $AYAR_DOSYASI
 (Farklı bir ayar dosyası için: AYAR_DOSYASI=/yol/ayar.conf $(basename "$0") ...)
 EOF
+}
+# =================== GUI (Zenity) ===================
+
+# Bir işlemi çalıştırır, sonucu başarı ya da hata penceresinde gösterir
+gui_sonuc_goster() {
+    local cikti
+    if cikti="$("$@" 2>&1)"; then
+        zenity --info --no-markup --title="Başarılı" --text="$cikti" --width=420
+    else
+        zenity --error --no-markup --title="Hata" --text="$cikti" --width=420
+    fi
+}
+
+# Uzun çıktıları kaydırılabilir bir pencerede gösterir
+gui_metin_goster() {
+    local baslik="$1"
+    shift
+    "$@" 2>&1 | zenity --text-info --title="$baslik" --width=650 --height=450 --font="Monospace 10"
+}
+
+# Kullanıcıya listeden bir yedek seçtirir, seçilen dosya adını yazdırır
+gui_yedek_sec() {
+    local yedekler=()
+    mapfile -t yedekler < <(ls -1t "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null | xargs -r -n1 basename)
+
+    if [ ${#yedekler[@]} -eq 0 ]; then
+        zenity --warning --title="Uyarı" --text="Henüz alınmış bir yedek yok." --width=300
+        return 1
+    fi
+
+    zenity --list --title="Yedek seçin" --text="Bir yedek seçin:" \
+        --column="Yedek dosyası" --width=450 --height=350 "${yedekler[@]}"
+}
+
+# Grafik arayüzün ana menüsü
+gui_calistir() {
+    local secim yedek hedef
+
+    if ! command -v zenity > /dev/null 2>&1; then
+        echo "HATA: zenity kurulu değil. Kurmak için: sudo apt install zenity" >&2
+        log_yaz HATA "zenity bulunamadı"
+        return 1
+    fi
+
+    if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ]; then
+        echo "HATA: Grafik ortam bulunamadı. Terminal arayüzü için --tui kullanın." >&2
+        return 1
+    fi
+
+    log_yaz BILGI "GUI başlatıldı"
+
+    while true; do
+        secim=$(zenity --list --title="Pardus Yedekleme Aracı" \
+            --text="Yapmak istediğiniz işlemi seçin:" \
+            --column="İşlem" --width=420 --height=430 \
+            "Yedek al" \
+            "Yedekleri listele" \
+            "Yedek içeriğini göster" \
+            "Geri yükle" \
+            "Eski yedekleri temizle" \
+            "Rapor oluştur" \
+            "Otomatik yedeklemeyi aç" \
+            "Otomatik yedeklemeyi kapat" \
+            "Çıkış") || break
+
+        case "$secim" in
+            "Yedek al")
+                gui_sonuc_goster yedek_al
+                ;;
+            "Yedekleri listele")
+                gui_metin_goster "Alınmış yedekler" yedekleri_listele
+                ;;
+            "Yedek içeriğini göster")
+                yedek=$(gui_yedek_sec) && gui_metin_goster "Yedek içeriği: $yedek" yedek_icerigi_goster "$yedek"
+                ;;
+            "Geri yükle")
+                yedek=$(gui_yedek_sec) || continue
+                hedef=$(zenity --file-selection --directory --title="Geri yüklenecek dizini seçin") || continue
+                gui_sonuc_goster geri_yukle "$yedek" "$hedef"
+                ;;
+            "Eski yedekleri temizle")
+                if zenity --question --title="Onay" --width=350 \
+                    --text="En fazla $TUTULACAK_YEDEK yedek tutulacak, fazlası silinecek. Devam edilsin mi?"; then
+                    gui_sonuc_goster eski_yedekleri_sil
+                fi
+                ;;
+            "Rapor oluştur")
+                gui_metin_goster "Yedekleme raporu" rapor_olustur
+                ;;
+            "Otomatik yedeklemeyi aç")
+                gui_sonuc_goster cron_ekle
+                ;;
+            "Otomatik yedeklemeyi kapat")
+                gui_sonuc_goster cron_kaldir
+                ;;
+            "Çıkış" | "")
+                break
+                ;;
+        esac
+    done
+
+    log_yaz BILGI "GUI kapatıldı"
 }
 # ---- Ana akış ----
 ayarlari_yukle
@@ -322,6 +425,9 @@ case "$1" in
         ;;
     --cron-kaldir)
         cron_kaldir
+        ;;
+    --gui)
+        gui_calistir
         ;;
     -h | --yardim | "")
         yardim_goster
