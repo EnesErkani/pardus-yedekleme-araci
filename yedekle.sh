@@ -297,6 +297,11 @@ EOF
 }
 # =================== GUI (Zenity) ===================
 
+
+# zenity'nin GTK uyarılarını terminale basmasını engeller
+zenity() {
+    command zenity "$@" 2> /dev/null
+}
 # Bir işlemi çalıştırır, sonucu başarı ya da hata penceresinde gösterir
 gui_sonuc_goster() {
     local cikti
