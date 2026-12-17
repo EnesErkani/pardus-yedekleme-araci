@@ -183,6 +183,36 @@ eski_yedekleri_sil() {
         echo "Silinecek eski yedek yok."
     fi
 }
+# Yedekleri, boyutlarını ve disk durumunu raporlar, raporu dosyaya da yazar
+rapor_olustur() {
+    local rapor
+
+    rapor="$(
+        echo "===== YEDEKLEME RAPORU ====="
+        echo "Tarih        : $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "Yedek dizini : $HEDEF_DIZIN"
+        echo "Yedek sayısı : $(ls -1 "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null | wc -l)"
+        echo "Toplam boyut : $(du -ch "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null | tail -n 1 | cut -f1)"
+        echo
+        echo "--- Yedekler ---"
+        yedekleri_listele
+        echo
+        echo "--- Disk durumu ---"
+        df -h "$HEDEF_DIZIN" | awk 'NR==2 {print "Toplam: "$2"  Kullanılan: "$3"  Boş: "$4"  Doluluk: "$5}'
+    )"
+
+    echo "$rapor"
+
+    if echo "$rapor" > "$RAPOR_DOSYASI"; then
+        echo
+        echo "Rapor kaydedildi: $RAPOR_DOSYASI"
+        log_yaz BILGI "Rapor oluşturuldu: $RAPOR_DOSYASI"
+    else
+        echo "HATA: Rapor dosyaya yazılamadı: $RAPOR_DOSYASI" >&2
+        log_yaz HATA "Rapor yazılamadı: $RAPOR_DOSYASI"
+        return 1
+    fi
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -202,6 +232,9 @@ case "$1" in
         ;;
     --temizle)
         eski_yedekleri_sil
+        ;;
+    --rapor)
+        rapor_olustur
         ;;
     *)
         echo "Kullanım: $0 [--yedekle | --listele | --icerik <yedek> | --geri-yukle <yedek> [hedef_dizin]]"
