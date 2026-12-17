@@ -14,7 +14,11 @@ ayarlari_yukle() {
     fi
     # shellcheck source=/dev/null
     source "$AYAR_DOSYASI"
-    mkdir -p "$HEDEF_DIZIN"
+        # Yedek dizini oluşturulabiliyor ve yazılabiliyor mu?
+    if ! mkdir -p "$HEDEF_DIZIN" 2> /dev/null || [ ! -w "$HEDEF_DIZIN" ]; then
+        echo "HATA: Yedek dizinine yazma izniniz yok: $HEDEF_DIZIN" >&2
+        exit 1
+    fi
 }
 
 # Log dosyasına tarihli kayıt ekler
@@ -268,6 +272,28 @@ cron_kaldir() {
         return 1
     fi
 }
+# Kullanım bilgisini gösterir
+yardim_goster() {
+    cat << EOF
+Pardus Yedekleme Aracı
+
+Kullanım: $(basename "$0") [SEÇENEK]
+
+Seçenekler:
+  --yedekle                     Ayardaki dizinlerin yedeğini alır
+  --listele                     Alınmış yedekleri listeler
+  --icerik <yedek>              Yedeğin içindeki dosyaları gösterir
+  --geri-yukle <yedek> [dizin]  Yedeği geri yükler (varsayılan: ~/geri_yuklenenler)
+  --temizle                     Fazla olan eski yedekleri siler
+  --rapor                       Rapor üretir ve dosyaya kaydeder
+  --cron-ekle                   Otomatik yedeklemeyi crontab'a ekler
+  --cron-kaldir                 Otomatik yedeklemeyi crontab'dan kaldırır
+  -h, --yardim                  Bu yardım mesajını gösterir
+
+Ayar dosyası: $AYAR_DOSYASI
+(Farklı bir ayar dosyası için: AYAR_DOSYASI=/yol/ayar.conf $(basename "$0") ...)
+EOF
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -297,7 +323,13 @@ case "$1" in
     --cron-kaldir)
         cron_kaldir
         ;;
+    -h | --yardim | "")
+        yardim_goster
+        ;;
     *)
-        echo "Kullanım: $0 [--yedekle | --listele | --icerik <yedek> | --geri-yukle <yedek> [hedef_dizin]]"
+        echo "HATA: Bilinmeyen seçenek: $1" >&2
+        echo "Yardım için: $(basename "$0") --yardim" >&2
+        log_yaz HATA "Bilinmeyen seçenek: $1"
+        exit 1
         ;;
 esac
