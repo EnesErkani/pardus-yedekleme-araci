@@ -73,6 +73,7 @@ yedek_al() {
     if tar -czf "$hedef" "${gecerli_dizinler[@]}" 2>> "$LOG_DOSYASI"; then
         echo "Yedek alındı: $hedef"
         log_yaz BILGI "Yedek alındı: $dosya_adi"
+        eski_yedekleri_sil
     else
         echo "HATA: Yedek alınamadı. Ayrıntılar için: $LOG_DOSYASI" >&2
         log_yaz HATA "Yedek alınamadı: $dosya_adi"
@@ -155,6 +156,33 @@ geri_yukle() {
         return 1
     fi
 }
+# TUTULACAK_YEDEK sayısından fazla olan en eski yedekleri siler
+eski_yedekleri_sil() {
+    local silinecek
+    local sayac=0
+
+    # Ayardaki değer pozitif bir sayı mı?
+    if ! [[ "$TUTULACAK_YEDEK" =~ ^[0-9]+$ ]] || [ "$TUTULACAK_YEDEK" -lt 1 ]; then
+        echo "HATA: TUTULACAK_YEDEK pozitif bir sayı olmalı (şu an: $TUTULACAK_YEDEK)" >&2
+        log_yaz HATA "Geçersiz TUTULACAK_YEDEK değeri: $TUTULACAK_YEDEK"
+        return 1
+    fi
+
+    # Yeniden eskiye sırala -> yalnızca yedek adlarını süz -> ilk N tanesini atla
+    while read -r silinecek; do
+        if rm -f "$HEDEF_DIZIN/$silinecek" 2>> "$LOG_DOSYASI"; then
+            echo "Eski yedek silindi: $silinecek"
+            log_yaz BILGI "Eski yedek silindi: $silinecek"
+            sayac=$((sayac + 1))
+        fi
+    done < <(ls -1t "$HEDEF_DIZIN" \
+             | grep -E '^yedek_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.tar\.gz$' \
+             | tail -n +"$((TUTULACAK_YEDEK + 1))")
+
+    if [ "$sayac" -eq 0 ]; then
+        echo "Silinecek eski yedek yok."
+    fi
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -171,6 +199,9 @@ case "$1" in
         ;;
     --geri-yukle)
         geri_yukle "$2" "$3"
+        ;;
+    --temizle)
+        eski_yedekleri_sil
         ;;
     *)
         echo "Kullanım: $0 [--yedekle | --listele | --icerik <yedek> | --geri-yukle <yedek> [hedef_dizin]]"
