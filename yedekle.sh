@@ -121,6 +121,40 @@ yedek_icerigi_goster() {
         return 1
     fi
 }
+# Yedeği verilen dizine açar (varsayılan: ~/geri_yuklenenler)
+geri_yukle() {
+    local yedek="$1"
+    local hedef="${2:-$HOME/geri_yuklenenler}"
+
+    if [ -z "$yedek" ]; then
+        echo "HATA: Geri yüklenecek yedek belirtilmedi." >&2
+        return 1
+    fi
+
+    if [ ! -f "$yedek" ]; then
+        yedek="$HEDEF_DIZIN/$yedek"
+    fi
+
+    if [ ! -f "$yedek" ]; then
+        echo "HATA: Yedek bulunamadı: $yedek" >&2
+        log_yaz HATA "Geri yükleme başarısız, yedek yok: $yedek"
+        return 1
+    fi
+
+    if ! mkdir -p "$hedef" 2>> "$LOG_DOSYASI"; then
+        echo "HATA: Hedef dizin oluşturulamadı: $hedef" >&2
+        return 1
+    fi
+
+    if tar -xzf "$yedek" -C "$hedef" 2>> "$LOG_DOSYASI"; then
+        echo "Geri yüklendi: $(basename "$yedek") -> $hedef"
+        log_yaz BILGI "Geri yüklendi: $(basename "$yedek") -> $hedef"
+    else
+        echo "HATA: Geri yükleme başarısız. Ayrıntılar: $LOG_DOSYASI" >&2
+        log_yaz HATA "Geri yükleme başarısız: $yedek"
+        return 1
+    fi
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -135,7 +169,10 @@ case "$1" in
     --icerik)
         yedek_icerigi_goster "$2"
         ;;
+    --geri-yukle)
+        geri_yukle "$2" "$3"
+        ;;
     *)
-        echo "Kullanım: $0 [--yedekle | --listele | --icerik <yedek_dosyası>]"
+        echo "Kullanım: $0 [--yedekle | --listele | --icerik <yedek> | --geri-yukle <yedek> [hedef_dizin]]"
         ;;
 esac
