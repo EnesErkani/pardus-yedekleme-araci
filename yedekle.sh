@@ -213,6 +213,61 @@ rapor_olustur() {
         return 1
     fi
 }
+# Crontab'daki satırımızı tanımak için kullanılan işaret
+CRON_ISARETI="# pardus-yedekleme-araci"
+
+# Yedek alma ve rapor işlemini crontab'a ekler
+cron_ekle() {
+    local betik_yolu
+    local satir
+
+    if ! command -v crontab > /dev/null 2>&1; then
+        echo "HATA: crontab komutu bulunamadı. Kurmak için: sudo apt install cron" >&2
+        log_yaz HATA "crontab bulunamadı"
+        return 1
+    fi
+
+    # Zaman ifadesi 5 alandan oluşmalı
+    if [ "$(echo "$CRON_ZAMANI" | wc -w)" -ne 5 ]; then
+        echo "HATA: CRON_ZAMANI geçersiz: '$CRON_ZAMANI' (5 alan olmalı)" >&2
+        log_yaz HATA "Geçersiz CRON_ZAMANI: $CRON_ZAMANI"
+        return 1
+    fi
+
+    if crontab -l 2> /dev/null | grep -qF "$CRON_ISARETI"; then
+        echo "Zamanlanmış görev zaten ekli."
+        return 0
+    fi
+
+    betik_yolu="$BETIK_DIZINI/$(basename "$0")"
+    satir="$CRON_ZAMANI $betik_yolu --yedekle > /dev/null 2>&1; $betik_yolu --rapor > /dev/null 2>&1 $CRON_ISARETI"
+
+    if (crontab -l 2> /dev/null; echo "$satir") | crontab -; then
+        echo "Zamanlanmış görev eklendi: $CRON_ZAMANI"
+        log_yaz BILGI "Cron görevi eklendi: $CRON_ZAMANI"
+    else
+        echo "HATA: Cron görevi eklenemedi." >&2
+        log_yaz HATA "Cron görevi eklenemedi"
+        return 1
+    fi
+}
+
+# Crontab'dan bu araca ait satırı kaldırır
+cron_kaldir() {
+    if ! crontab -l 2> /dev/null | grep -qF "$CRON_ISARETI"; then
+        echo "Kaldırılacak zamanlanmış görev yok."
+        return 0
+    fi
+
+    if crontab -l 2> /dev/null | grep -vF "$CRON_ISARETI" | crontab -; then
+        echo "Zamanlanmış görev kaldırıldı."
+        log_yaz BILGI "Cron görevi kaldırıldı"
+    else
+        echo "HATA: Cron görevi kaldırılamadı." >&2
+        log_yaz HATA "Cron görevi kaldırılamadı"
+        return 1
+    fi
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -235,6 +290,12 @@ case "$1" in
         ;;
     --rapor)
         rapor_olustur
+        ;;
+    --cron-ekle)
+        cron_ekle
+        ;;
+    --cron-kaldir)
+        cron_kaldir
         ;;
     *)
         echo "Kullanım: $0 [--yedekle | --listele | --icerik <yedek> | --geri-yukle <yedek> [hedef_dizin]]"
