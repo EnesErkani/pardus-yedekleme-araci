@@ -289,6 +289,7 @@ Seçenekler:
   --cron-ekle                   Otomatik yedeklemeyi crontab'a ekler
   --cron-kaldir                 Otomatik yedeklemeyi crontab'dan kaldırır
   --gui                         Grafik arayüzü (Zenity) açar
+  --tui                         Terminal arayüzü (whiptail) açar
   -h, --yardim                  Bu yardım mesajını gösterir
 
 Ayar dosyası: $AYAR_DOSYASI
@@ -402,6 +403,62 @@ gui_calistir() {
 
     log_yaz BILGI "GUI kapatıldı"
 }
+# =================== TUI (whiptail) ===================
+
+# Bir işlemi çalıştırır, sonucunu mesaj kutusunda gösterir
+tui_sonuc_goster() {
+    local cikti
+    local baslik="Başarılı"
+    if ! cikti="$("$@" 2>&1)"; then
+        baslik="Hata"
+    fi
+    whiptail --title "$baslik" --msgbox "$cikti" 15 70
+}
+
+# Uzun çıktıları kaydırılabilir bir kutuda gösterir
+tui_metin_goster() {
+    local baslik="$1"
+    shift
+    local gecici
+    gecici=$(mktemp)
+    "$@" > "$gecici" 2>&1
+    whiptail --title "$baslik" --scrolltext --textbox "$gecici" 22 76
+    rm -f "$gecici"
+}
+
+# Terminal arayüzünün ana menüsü
+tui_calistir() {
+    local secim
+
+    if ! command -v whiptail > /dev/null 2>&1; then
+        echo "HATA: whiptail kurulu değil. Kurmak için: sudo apt install whiptail" >&2
+        log_yaz HATA "whiptail bulunamadı"
+        return 1
+    fi
+
+    log_yaz BILGI "TUI başlatıldı"
+
+    while true; do
+        # whiptail seçimi stderr'e yazar, 3>&1 1>&2 2>&3 ile değişkene alınır
+        secim=$(whiptail --title "Pardus Yedekleme Aracı" \
+            --menu "Yapmak istediğiniz işlemi seçin:" 18 60 8 \
+            "1" "Yedek al" \
+            "2" "Yedekleri listele" \
+            "3" "Rapor oluştur" \
+            "0" "Çıkış" \
+            3>&1 1>&2 2>&3) || break
+
+        case "$secim" in
+            1) tui_sonuc_goster yedek_al ;;
+            2) tui_metin_goster "Alınmış yedekler" yedekleri_listele ;;
+            3) tui_metin_goster "Yedekleme raporu" rapor_olustur ;;
+            0) break ;;
+        esac
+    done
+
+    clear
+    log_yaz BILGI "TUI kapatıldı"
+}
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
@@ -433,6 +490,9 @@ case "$1" in
         ;;
     --gui)
         gui_calistir
+        ;;
+    --tui)
+        tui_calistir
         ;;
     -h | --yardim | "")
         yardim_goster
