@@ -425,10 +425,27 @@ tui_metin_goster() {
     whiptail --title "$baslik" --scrolltext --textbox "$gecici" 22 76
     rm -f "$gecici"
 }
+# Kullanıcıya listeden bir yedek seçtirir, seçilen dosya adını yazdırır
+tui_yedek_sec() {
+    local secenekler=()
+    local yedek
+
+    while read -r yedek; do
+        secenekler+=("$(basename "$yedek")" "$(du -h "$yedek" | cut -f1)")
+    done < <(ls -1t "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null)
+
+    if [ ${#secenekler[@]} -eq 0 ]; then
+        whiptail --title "Uyarı" --msgbox "Henüz alınmış bir yedek yok." 8 40
+        return 1
+    fi
+
+    whiptail --title "Yedek seçin" --menu "Bir yedek seçin:" 20 70 10 \
+        "${secenekler[@]}" 3>&1 1>&2 2>&3
+}
 
 # Terminal arayüzünün ana menüsü
 tui_calistir() {
-    local secim
+    local secim yedek hedef
 
     if ! command -v whiptail > /dev/null 2>&1; then
         echo "HATA: whiptail kurulu değil. Kurmak için: sudo apt install whiptail" >&2
@@ -438,21 +455,56 @@ tui_calistir() {
 
     log_yaz BILGI "TUI başlatıldı"
 
-    while true; do
+        while true; do
         # whiptail seçimi stderr'e yazar, 3>&1 1>&2 2>&3 ile değişkene alınır
         secim=$(whiptail --title "Pardus Yedekleme Aracı" \
-            --menu "Yapmak istediğiniz işlemi seçin:" 18 60 8 \
+            --menu "Yapmak istediğiniz işlemi seçin:" 20 60 10 \
             "1" "Yedek al" \
             "2" "Yedekleri listele" \
-            "3" "Rapor oluştur" \
+            "3" "Yedek içeriğini göster" \
+            "4" "Geri yükle" \
+            "5" "Eski yedekleri temizle" \
+            "6" "Rapor oluştur" \
+            "7" "Otomatik yedeklemeyi aç" \
+            "8" "Otomatik yedeklemeyi kapat" \
             "0" "Çıkış" \
             3>&1 1>&2 2>&3) || break
 
         case "$secim" in
-            1) tui_sonuc_goster yedek_al ;;
-            2) tui_metin_goster "Alınmış yedekler" yedekleri_listele ;;
-            3) tui_metin_goster "Yedekleme raporu" rapor_olustur ;;
-            0) break ;;
+            1)
+                tui_sonuc_goster yedek_al
+                ;;
+            2)
+                tui_metin_goster "Alınmış yedekler" yedekleri_listele
+                ;;
+            3)
+                yedek=$(tui_yedek_sec) && tui_metin_goster "Yedek içeriği: $yedek" yedek_icerigi_goster "$yedek"
+                ;;
+            4)
+                yedek=$(tui_yedek_sec) || continue
+                hedef=$(whiptail --title "Geri yükleme" \
+                    --inputbox "Yedeğin açılacağı dizin:" 10 60 "$HOME/geri_yuklenenler" \
+                    3>&1 1>&2 2>&3) || continue
+                tui_sonuc_goster geri_yukle "$yedek" "$hedef"
+                ;;
+            5)
+                if whiptail --title "Onay" --yesno \
+                    "En fazla $TUTULACAK_YEDEK yedek tutulacak, fazlası silinecek. Devam edilsin mi?" 10 60; then
+                    tui_sonuc_goster eski_yedekleri_sil
+                fi
+                ;;
+            6)
+                tui_metin_goster "Yedekleme raporu" rapor_olustur
+                ;;
+            7)
+                tui_sonuc_goster cron_ekle
+                ;;
+            8)
+                tui_sonuc_goster cron_kaldir
+                ;;
+            0)
+                break
+                ;;
         esac
     done
 
