@@ -14,7 +14,8 @@ ayarlari_yukle() {
     fi
     # shellcheck source=/dev/null
     source "$AYAR_DOSYASI"
-        # Yedek dizini oluşturulabiliyor ve yazılabiliyor mu?
+
+    # Yedek dizini oluşturulabiliyor ve yazılabiliyor mu?
     if ! mkdir -p "$HEDEF_DIZIN" 2> /dev/null || [ ! -w "$HEDEF_DIZIN" ]; then
         echo "HATA: Yedek dizinine yazma izniniz yok: $HEDEF_DIZIN" >&2
         exit 1
@@ -32,7 +33,7 @@ log_yaz() {
 bagimliliklari_kontrol_et() {
     local eksikler=()
     local komut
-    for komut in tar gzip date df du; do
+    for komut in tar gzip date df du find; do
         if ! command -v "$komut" > /dev/null 2>&1; then
             eksikler+=("$komut")
         fi
@@ -43,6 +44,13 @@ bagimliliklari_kontrol_et() {
         log_yaz HATA "Eksik bağımlılık: ${eksikler[*]}"
         exit 1
     fi
+}
+
+# Yedek dosyalarını yeniden eskiye doğru, tam yollarıyla yazdırır
+yedek_dosyalarini_bul() {
+    find "$HEDEF_DIZIN" -maxdepth 1 -type f -name 'yedek_*.tar.gz' -printf '%T@ %p\n' 2> /dev/null \
+        | sort -rn \
+        | cut -d' ' -f2-
 }
 
 # Ayar dosyasındaki dizinlerin sıkıştırılmış yedeğini alır
@@ -84,12 +92,13 @@ yedek_al() {
         return 1
     fi
 }
+
 # Hedef dizindeki yedekleri yeniden eskiye doğru listeler
 yedekleri_listele() {
     local yedekler=()
     local yedek
 
-    mapfile -t yedekler < <(ls -1t "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null)
+    mapfile -t yedekler < <(yedek_dosyalarini_bul)
 
     if [ ${#yedekler[@]} -eq 0 ]; then
         echo "Henüz alınmış bir yedek yok."
@@ -100,6 +109,7 @@ yedekleri_listele() {
         printf "%-40s %8s\n" "$(basename "$yedek")" "$(du -h "$yedek" | cut -f1)"
     done
 }
+
 # Verilen yedek dosyasının içindeki dosyaları listeler
 yedek_icerigi_goster() {
     local yedek="$1"
@@ -126,6 +136,7 @@ yedek_icerigi_goster() {
         return 1
     fi
 }
+
 # Yedeği verilen dizine açar (varsayılan: ~/geri_yuklenenler)
 geri_yukle() {
     local yedek="$1"
@@ -160,6 +171,7 @@ geri_yukle() {
         return 1
     fi
 }
+
 # TUTULACAK_YEDEK sayısından fazla olan en eski yedekleri siler
 eski_yedekleri_sil() {
     local silinecek
@@ -172,14 +184,15 @@ eski_yedekleri_sil() {
         return 1
     fi
 
-    # Yeniden eskiye sırala -> yalnızca yedek adlarını süz -> ilk N tanesini atla
+    # Yeniden eskiye sırala -> dosya adını al -> yedek adlarını süz -> ilk N tanesini atla
     while read -r silinecek; do
         if rm -f "$HEDEF_DIZIN/$silinecek" 2>> "$LOG_DOSYASI"; then
             echo "Eski yedek silindi: $silinecek"
             log_yaz BILGI "Eski yedek silindi: $silinecek"
             sayac=$((sayac + 1))
         fi
-    done < <(ls -1t "$HEDEF_DIZIN" \
+    done < <(yedek_dosyalarini_bul \
+             | sed 's|.*/||' \
              | grep -E '^yedek_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.tar\.gz$' \
              | tail -n +"$((TUTULACAK_YEDEK + 1))")
 
@@ -187,6 +200,7 @@ eski_yedekleri_sil() {
         echo "Silinecek eski yedek yok."
     fi
 }
+
 # Yedekleri, boyutlarını ve disk durumunu raporlar, raporu dosyaya da yazar
 rapor_olustur() {
     local rapor
@@ -195,7 +209,7 @@ rapor_olustur() {
         echo "===== YEDEKLEME RAPORU ====="
         echo "Tarih        : $(date '+%Y-%m-%d %H:%M:%S')"
         echo "Yedek dizini : $HEDEF_DIZIN"
-        echo "Yedek sayısı : $(ls -1 "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null | wc -l)"
+        echo "Yedek sayısı : $(yedek_dosyalarini_bul | wc -l)"
         echo "Toplam boyut : $(du -ch "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null | tail -n 1 | cut -f1)"
         echo
         echo "--- Yedekler ---"
@@ -217,6 +231,7 @@ rapor_olustur() {
         return 1
     fi
 }
+
 # Crontab'daki satırımızı tanımak için kullanılan işaret
 CRON_ISARETI="# pardus-yedekleme-araci"
 
@@ -272,6 +287,7 @@ cron_kaldir() {
         return 1
     fi
 }
+
 # Kullanım bilgisini gösterir
 yardim_goster() {
     cat << EOF
@@ -296,13 +312,14 @@ Ayar dosyası: $AYAR_DOSYASI
 (Farklı bir ayar dosyası için: AYAR_DOSYASI=/yol/ayar.conf $(basename "$0") ...)
 EOF
 }
-# =================== GUI (Zenity) ===================
 
+# =================== GUI (Zenity) ===================
 
 # zenity'nin GTK uyarılarını terminale basmasını engeller
 zenity() {
     command zenity "$@" 2> /dev/null
 }
+
 # Bir işlemi çalıştırır, sonucu başarı ya da hata penceresinde gösterir
 gui_sonuc_goster() {
     local cikti
@@ -323,7 +340,7 @@ gui_metin_goster() {
 # Kullanıcıya listeden bir yedek seçtirir, seçilen dosya adını yazdırır
 gui_yedek_sec() {
     local yedekler=()
-    mapfile -t yedekler < <(ls -1t "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null | xargs -r -n1 basename)
+    mapfile -t yedekler < <(yedek_dosyalarini_bul | sed 's|.*/||')
 
     if [ ${#yedekler[@]} -eq 0 ]; then
         zenity --warning --title="Uyarı" --text="Henüz alınmış bir yedek yok." --width=300
@@ -338,7 +355,8 @@ gui_yedek_sec() {
 gui_calistir() {
     local secim yedek hedef
 
-    if ! command -v zenity > /dev/null 2>&1; then
+    # type -P yalnızca gerçek programı arar (yukarıdaki zenity fonksiyonunu saymaz)
+    if ! type -P zenity > /dev/null 2>&1; then
         echo "HATA: zenity kurulu değil. Kurmak için: sudo apt install zenity" >&2
         log_yaz HATA "zenity bulunamadı"
         return 1
@@ -403,6 +421,7 @@ gui_calistir() {
 
     log_yaz BILGI "GUI kapatıldı"
 }
+
 # =================== TUI (whiptail) ===================
 
 # Bir işlemi çalıştırır, sonucunu mesaj kutusunda gösterir
@@ -425,6 +444,7 @@ tui_metin_goster() {
     whiptail --title "$baslik" --scrolltext --textbox "$gecici" 22 76
     rm -f "$gecici"
 }
+
 # Kullanıcıya listeden bir yedek seçtirir, seçilen dosya adını yazdırır
 tui_yedek_sec() {
     local secenekler=()
@@ -432,7 +452,7 @@ tui_yedek_sec() {
 
     while read -r yedek; do
         secenekler+=("$(basename "$yedek")" "$(du -h "$yedek" | cut -f1)")
-    done < <(ls -1t "$HEDEF_DIZIN"/yedek_*.tar.gz 2> /dev/null)
+    done < <(yedek_dosyalarini_bul)
 
     if [ ${#secenekler[@]} -eq 0 ]; then
         whiptail --title "Uyarı" --msgbox "Henüz alınmış bir yedek yok." 8 40
@@ -455,7 +475,7 @@ tui_calistir() {
 
     log_yaz BILGI "TUI başlatıldı"
 
-        while true; do
+    while true; do
         # whiptail seçimi stderr'e yazar, 3>&1 1>&2 2>&3 ile değişkene alınır
         secim=$(whiptail --title "Pardus Yedekleme Aracı" \
             --menu "Yapmak istediğiniz işlemi seçin:" 20 60 10 \
@@ -511,6 +531,7 @@ tui_calistir() {
     clear
     log_yaz BILGI "TUI kapatıldı"
 }
+
 # ---- Ana akış ----
 ayarlari_yukle
 bagimliliklari_kontrol_et
