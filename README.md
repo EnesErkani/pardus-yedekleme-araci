@@ -12,7 +12,7 @@ Seçilen dizinlerin `tar` ile sıkıştırılmış yedeğini alan, yedekleri lis
 
 ## 🎬 Tanıtım Videosu
 
-[YouTube'da izle](VIDEO_LINKI)
+[YouTube'da izle](https://youtu.be/97tgf8IH7i0)
 
 ## Özellikler
 
